@@ -1,0 +1,435 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import { FONT_CATALOG } from "@/lib/fonts";
+import TemplateDropzone from "@/components/TemplateDropzone";
+import CertificateCanvas from "@/components/CertificateCanvas";
+import RecipientsPanel from "@/components/RecipientsPanel";
+import { parseManualNames } from "@/lib/recipients";
+import { loadTemplateFile, type LoadedTemplate } from "@/lib/templateLoader";
+import { RefreshCw, FileImage, Type, ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
+import ExcelImporter from "@/components/ExcelImporter";
+import {
+  readExcelFile,
+  extractRecipientsFromMatrix,
+  type ParsedWorkbook,
+} from "@/lib/excelLoader";
+
+
+export default function Home() {
+  const [template, setTemplate] = useState<LoadedTemplate | null>(null);
+  const [isLoadingTemplate, setIsLoadingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+
+  // State Langkah (2): Penerima
+  const [recipientMode, setRecipientMode] = useState<"manual" | "excel">("manual");
+  const [manualText, setManualText] = useState(
+    "Budi Santoso, S.Kom.\nSiti Nur'aini, S.Pd.\nDr. Muhammad Farhan Hidayatullah, M.Kom."
+  );
+  const [activeIndex, setActiveIndex] = useState(0);
+  // State khusus mode Excel
+  const [workbook, setWorkbook] = useState<ParsedWorkbook | null>(null);
+  const [sheetIndex, setSheetIndex] = useState(0);
+  const [hasHeader, setHasHeader] = useState(true);
+  const [preferredColIndex, setPreferredColIndex] = useState<number | null>(null);
+  const [isLoadingExcel, setIsLoadingExcel] = useState(false);
+  const [excelError, setExcelError] = useState<string | null>(null);
+
+  // State Langkah (3): Pengaturan Teks Nama
+  const [xPercent, setXPercent] = useState(50);
+  const [yPercent, setYPercent] = useState(52);
+  const [fontSizeRatio, setFontSizeRatio] = useState(42);
+
+  const [fontId, setFontId] = useState("tinos");
+  const [isBold, setIsBold] = useState(true);
+
+  const selectedFont = FONT_CATALOG.find((f) => f.id === fontId) ?? FONT_CATALOG[0];
+  const supportsBold = Boolean(selectedFont.boldUrl);
+
+  // Hitung daftar penerima secara otomatis setiap kali manualText berubah (useMemo)
+  const manualData = useMemo(() => parseManualNames(manualText), [manualText]);
+
+  const excelData = useMemo(() => {
+    if (!workbook) return null;
+    const sheet = workbook.sheets[sheetIndex];
+    if (!sheet) return null;
+    return extractRecipientsFromMatrix(sheet.rows, hasHeader, preferredColIndex);
+  }, [workbook, sheetIndex, hasHeader, preferredColIndex]);
+
+  const recipients =
+    recipientMode === "manual"
+      ? manualData.recipients
+      : excelData?.recipients ?? [];
+
+  const skippedEmptyCount =
+    recipientMode === "manual" ? manualData.skippedEmptyCount : 0;
+
+  // Nama kunci kolom berubah dinamis: "Nama" di mode manual, atau label kolom di mode Excel
+  const activeNameKey =
+    recipientMode === "manual"
+      ? "Nama"
+      : excelData?.columns[excelData.selectedColIndex]?.label ?? "Nama";
+
+  const safeIndex =
+    recipients.length === 0 ? 0 : Math.min(activeIndex, recipients.length - 1);
+  const activeRecipient = recipients[safeIndex];
+  const activeNameText = activeRecipient?.values[activeNameKey] ?? "";
+
+  // Cari indeks penerima dengan nama terpanjang
+  const handleSelectLongestName = () => {
+    if (recipients.length === 0) return;
+    let longestIdx = 0;
+    let maxLen = 0;
+
+    recipients.forEach((rec, idx) => {
+      const len = (rec.values[activeNameKey] ?? "").length;
+      if (len > maxLen) {
+        maxLen = len;
+        longestIdx = idx;
+      }
+    });
+
+    setActiveIndex(longestIdx);
+  };
+
+  const handleFileSelect = async (file: File) => {
+    setTemplateError(null);
+    setIsLoadingTemplate(true);
+
+    try {
+      const loaded = await loadTemplateFile(file);
+      // Kalau sebelumnya sudah ada template, bersihkan URL memori lamanya
+      if (template) URL.revokeObjectURL(template.url);
+      setTemplate(loaded);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Gagal membaca file desain.";
+      setTemplateError(message);
+    } finally {
+      setIsLoadingTemplate(false);
+    }
+  };
+
+  const handleResetTemplate = () => {
+    if (template) URL.revokeObjectURL(template.url);
+    setTemplate(null);
+    setTemplateError(null);
+  };
+
+  const handleExcelSelect = async (file: File) => {
+    setExcelError(null);
+    setIsLoadingExcel(true);
+    try {
+      const parsed = await readExcelFile(file);
+      setWorkbook(parsed);
+      setSheetIndex(0);
+      setPreferredColIndex(null);
+      setActiveIndex(0);
+    } catch (err) {
+      setExcelError(err instanceof Error ? err.message : "Gagal membaca file Excel.");
+    } finally {
+      setIsLoadingExcel(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-bg">
+      {/* Header */}
+      <header className="sticky top-0 z-50 h-14 border-b border-line-soft bg-surface/80 backdrop-blur-md px-6 flex items-center justify-between">
+        <span className="font-bold text-lg text-ink">Certify</span>
+        <span className="text-sm text-ink-2">Panduan</span>
+      </header>
+
+      {/* Konten Utama */}
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold tracking-tight text-ink">
+            Buat sertifikat massal dari daftar nama
+          </h1>
+          <p className="text-ink-2 mt-1">
+            Unggah desain sertifikat, masukkan nama, unduh satu ZIP. Tanpa akun & 100% privat.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-8 items-start">
+          {/* Kolom Kiri: Panel Kontrol */}
+          <div className="space-y-6">
+            {/* Langkah (1): Desain Sertifikat */}
+            <div className="bg-surface rounded-2xl border border-line-soft p-6 shadow-sm">
+              <h2 className="font-semibold text-lg text-ink mb-4">(1) Desain Sertifikat</h2>
+
+              {!template ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-ink-2">
+                    {isLoadingTemplate
+                      ? "Sedang memproses desain sertifikat..."
+                      : "Unggah desain sertifikat terlebih dahulu di sebelah kanan."}
+                  </p>
+
+                  {templateError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 p-3 rounded-[14px] bg-[#FFECEE] text-[#D70015] text-xs leading-relaxed"
+                    >
+                      <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{templateError}</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {/* Kartu info file yang sudah kamu buat sebelumnya */}
+                  <div className="bg-surface-2 border border-line-soft rounded-xl p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3 overflow-hidden">
+                      <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                        <FileImage className="w-5 h-5" />
+                      </div>
+                      <div className="truncate">
+                        <p className="text-sm font-medium text-ink truncate">{template.file.name}</p>
+                        <p className="text-xs text-ink-2">
+                          {template.width} × {template.height} px • {(template.file.size / 1024).toFixed(0)} KB
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleResetTemplate}
+                      className="shrink-0 flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Ganti
+                    </button>
+                  </div>
+
+                  {/* Info tambahan jika PDF punya lebih dari 1 halaman (kasus T5 di PRD) */}
+                  {template.kind === "pdf" && template.pageCount > 1 && (
+                    <p className="text-xs text-ink-2">
+                      PDF memiliki {template.pageCount} halaman. Hanya halaman pertama yang dipakai.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Langkah (2): Penerima (Selalu bisa diakses sesuai design.md) */}
+            <RecipientsPanel
+              mode={recipientMode}
+              onModeChange={setRecipientMode}
+              manualText={manualText}
+              onManualTextChange={setManualText}
+              recipientCount={recipients.length}
+              skippedEmptyCount={skippedEmptyCount}
+              excelContent={
+                <ExcelImporter
+                  workbook={workbook}
+                  sheetIndex={sheetIndex}
+                  hasHeader={hasHeader}
+                  columns={excelData?.columns ?? []}
+                  selectedColIndex={excelData?.selectedColIndex ?? 0}
+                  recipientCount={excelData?.recipients.length ?? 0}
+                  isLoading={isLoadingExcel}
+                  error={excelError}
+                  onFileSelect={handleExcelSelect}
+                  onReset={() => {
+                    setWorkbook(null);
+                    setExcelError(null);
+                  }}
+                  onSheetChange={(idx) => {
+                    setSheetIndex(idx);
+                    setPreferredColIndex(null); // Reset pilihan kolom saat ganti sheet
+                    setActiveIndex(0);
+                  }}
+                  onHasHeaderChange={(checked) => {
+                    setHasHeader(checked);
+                    setActiveIndex(0);
+                  }}
+                  onColumnChange={(colIdx) => {
+                    setPreferredColIndex(colIdx);
+                    setActiveIndex(0);
+                  }}
+                />
+              }
+            />
+
+            {/* Langkah (3): Pengaturan Teks (Aktif jika template sudah diunggah) */}
+            {template && (
+              <div className="bg-surface rounded-2xl border border-line-soft p-6 shadow-sm space-y-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Type className="w-5 h-5 text-blue-600" />
+                  <h2 className="font-semibold text-lg text-ink">(3) Pengaturan Teks Nama</h2>
+                </div>
+
+                {/* Pilihan Jenis Font */}
+                <div>
+                  <label
+                    htmlFor="font-select"
+                    className="block text-xs font-semibold text-ink-2 mb-1.5"
+                  >
+                    Jenis Huruf (Font)
+                  </label>
+                  <select
+                    id="font-select"
+                    value={fontId}
+                    onChange={(e) => setFontId(e.target.value)}
+                    className="w-full h-11 px-3 rounded-[10px] border border-line bg-surface text-base text-ink focus:border-blue-600 outline-none"
+                  >
+                    {FONT_CATALOG.map((font) => (
+                      <option key={font.id} value={font.id}>
+                        {font.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Sakelar Tebal (Bold) */}
+                <div className="flex items-center justify-between">
+                  <label
+                    className={`flex items-center gap-2.5 text-sm select-none ${
+                      supportsBold ? "text-ink cursor-pointer" : "text-ink-3 cursor-not-allowed"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={supportsBold && isBold}
+                      disabled={!supportsBold}
+                      onChange={(e) => setIsBold(e.target.checked)}
+                      className="w-4 h-4 accent-blue-600 rounded cursor-pointer disabled:cursor-not-allowed"
+                    />
+                    <span>Tebal (Bold)</span>
+                  </label>
+
+                  {!supportsBold && (
+                    <span className="text-xs text-ink-2">Font ini hanya tersedia reguler</span>
+                  )}
+                </div>
+
+                {/* Slider Posisi X (Horizontal) */}
+                <div>
+                  <div className="flex justify-between text-xs font-semibold text-ink-2 mb-1.5">
+                    <span>Posisi X (Kiri - Kanan)</span>
+                    <span className="font-mono text-ink tabular-nums">{xPercent.toFixed(1)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={xPercent}
+                    onChange={(e) => setXPercent(parseFloat(e.target.value))}
+                    className="w-full accent-blue-600 cursor-pointer"
+                  />
+                </div>
+
+                {/* Slider Posisi Y (Vertikal) */}
+                <div>
+                  <div className="flex justify-between text-xs font-semibold text-ink-2 mb-1.5">
+                    <span>Posisi Y (Atas - Bawah)</span>
+                    <span className="font-mono text-ink tabular-nums">{yPercent.toFixed(1)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={yPercent}
+                    onChange={(e) => setYPercent(parseFloat(e.target.value))}
+                    className="w-full accent-blue-600 cursor-pointer"
+                  />
+                </div>
+
+                {/* Slider Ukuran Huruf */}
+                <div>
+                  <div className="flex justify-between text-xs font-semibold text-ink-2 mb-1.5">
+                    <span>Ukuran Huruf</span>
+                    <span className="font-mono text-ink tabular-nums">{fontSizeRatio}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="15"
+                    max="100"
+                    step="1"
+                    value={fontSizeRatio}
+                    onChange={(e) => setFontSizeRatio(parseInt(e.target.value))}
+                    className="w-full accent-blue-600 cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Kolom Kanan: Panggung Pratinjau Kanvas */}
+          <div className="bg-stage rounded-2xl p-6 min-h-[460px] flex flex-col items-center justify-center border border-line-soft sticky top-20 gap-5">
+            {!template ? (
+              <TemplateDropzone
+                onFileSelect={handleFileSelect}
+                onSampleClick={() => alert("Fitur contoh akan segera kita pasang!")}
+              />
+            ) : (
+              <>
+                {/* Kanvas Kertas Sertifikat */}
+                <CertificateCanvas
+                  imageUrl={template.url}
+                  text={activeNameText}
+                  xpercent={xPercent}
+                  ypercent={yPercent}
+                  fontSizeRatio={fontSizeRatio}
+                  fontId={fontId}
+                  bold={supportsBold && isBold}
+                />
+
+                {/* Bilah Navigasi Penerima di Bawah Kertas */}
+                <div className="w-full max-w-xl flex flex-wrap items-center justify-between gap-3 bg-surface/90 backdrop-blur-sm px-4 py-2.5 rounded-xl border border-line-soft">
+                  {recipients.length === 0 ? (
+                    <span className="text-xs text-ink-2 mx-auto">
+                      Belum ada nama penerima. Ketik nama di Langkah (2).
+                    </span>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveIndex(Math.max(0, safeIndex - 1))}
+                          disabled={safeIndex === 0}
+                          aria-label="Penerima sebelumnya"
+                          className="w-9 h-9 rounded-lg flex items-center justify-center border border-line bg-surface text-ink hover:bg-bg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+
+                        <span className="text-sm font-medium text-ink truncate max-w-[200px] sm:max-w-[260px]">
+                          {activeNameText}
+                        </span>
+                        <span className="text-xs text-ink-2 tabular-nums shrink-0">
+                          ({safeIndex + 1}/{recipients.length})
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveIndex(Math.min(recipients.length - 1, safeIndex + 1))
+                          }
+                          disabled={safeIndex >= recipients.length - 1}
+                          aria-label="Penerima berikutnya"
+                          className="w-9 h-9 rounded-lg flex items-center justify-center border border-line bg-surface text-ink hover:bg-bg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleSelectLongestName}
+                        className="h-9 px-3 rounded-lg text-xs font-medium bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors cursor-pointer shrink-0"
+                      >
+                        Nama terpanjang
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

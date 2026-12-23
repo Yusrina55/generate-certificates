@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  /* Biru (Struktur, Kontrol, Fokus) */
+  --blue-50: #EAF2FF;
+  --blue-100: #D4E4FF;
+  --blue-200: #A9C8FF;
+  --blue-500: #2F7BF5;
+  --blue-600: #0A5CCC;
+  --blue-700: #084BA6;
+  --blue-800: #063A82;
+
+  /* Oranye (Aksen Tombol Unduh & Penanda Aktif) */
+  --orange-50: #FFF3E6;
+  --orange-100: #FFE2C2;
+  --orange-500: #FF8A1F;
+  --orange-600: #EE7600;
+  --orange-700: #D66900;
+  --orange-text: #B84A00;
+
+  /* Netral */
+  --bg: #F5F5F7;
+  --surface: #FFFFFF;
+  --surface-2: #FBFBFD;
+  --stage: #E3E6EB;
+  --ink: #1D1D1F;
+  --ink-2: #6E6E73;
+  --ink-3: #8E8E93;
+  --line: #D2D2D7;
+  --line-soft: #E8E8ED;
+
+  /* Semantik */
+  --success: #1A7F37;
+  --success-bg: #E6F4EA;
+  --error: #D70015;
+  --error-bg: #FFECEE;
+  --warning: #8A5A00;
+  --warning-bg: #FFF6D6;
+
+  /* Bentuk & Transisi */
+  --r-chip: 8px;
+  --r-control: 10px;
+  --r-group: 14px;
+  --r-dialog: 20px;
+}
+
+@theme inline {
+  --color-blue-50: var(--blue-50);
+  --color-blue-100: var(--blue-100);
+  --color-blue-200: var(--blue-200);
+  --color-blue-500: var(--blue-500);
+  --color-blue-600: var(--blue-600);
+  --color-blue-700: var(--blue-700);
+  --color-blue-800: var(--blue-800);
+
+  --color-orange-50: var(--orange-50);
+  --color-orange-100: var(--orange-100);
+  --color-orange-500: var(--orange-500);
+  --color-orange-600: var(--orange-600);
+  --color-orange-700: var(--orange-700);
+  --color-orange-text: var(--orange-text);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-stage: var(--stage);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+
+  --font-sans: var(--font-plus-jakarta), system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid rgba(47, 123, 245, 0.45);
+  outline-offset: 2px;
+}
