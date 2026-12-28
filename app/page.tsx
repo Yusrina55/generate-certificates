@@ -1,25 +1,35 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import { FONT_CATALOG } from "@/lib/fonts";
 import TemplateDropzone from "@/components/TemplateDropzone";
 import CertificateCanvas from "@/components/CertificateCanvas";
 import RecipientsPanel from "@/components/RecipientsPanel";
-import { parseManualNames } from "@/lib/recipients";
 import { loadTemplateFile, type LoadedTemplate } from "@/lib/templateLoader";
-import { RefreshCw, FileImage, Type, ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
+import { RefreshCw, FileImage, Type, ChevronLeft, ChevronRight, TriangleAlert, Quote } from "lucide-react";
 import ExcelImporter from "@/components/ExcelImporter";
 import {
   readExcelFile,
   extractRecipientsFromMatrix,
   type ParsedWorkbook,
 } from "@/lib/excelLoader";
+import ExportPanel from "@/components/ExportPanel";
+import { parseManualNames, parsePageRange } from "@/lib/recipients";
+import { runImageZipExport } from "@/lib/exportZip";
+import { runPdfZipExport } from "@/lib/exportPdf";
 
 
 export default function Home() {
   const [template, setTemplate] = useState<LoadedTemplate | null>(null);
   const [isLoadingTemplate, setIsLoadingTemplate] = useState(false);
   const [templateError, setTemplateError] = useState<string | null>(null);
+  const [exportScope, setExportScope] = useState<"all" | "partial">("all");
+  const [rangeInput, setRangeInput] = useState("1");
+  const [manualSelectedIndices, setManualSelectedIndices] = useState<Set<number>>(new Set([0]));
+  const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "pdf">("pdf");
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState({ done: 0, total: 0 });
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // State Langkah (2): Penerima
   const [recipientMode, setRecipientMode] = useState<"manual" | "excel">("manual");
@@ -129,6 +139,112 @@ export default function Home() {
       setExcelError(err instanceof Error ? err.message : "Gagal membaca file Excel.");
     } finally {
       setIsLoadingExcel(false);
+    }
+  };
+
+  // Jika rangeInput diisi teks, hitung indeks dari parsePageRange; kalau kosong, pakai centang manual
+  const parsedRange = useMemo(
+    () => parsePageRange(rangeInput, recipients.length),
+    [rangeInput, recipients.length]
+  );
+
+  const selectedIndices = useMemo(() => {
+    if (rangeInput.trim() !== "") {
+      return parsedRange.indices;
+    }
+    // Pastikan indeks centang manual tidak melewati jumlah penerima saat ini
+    const valid = new Set<number>();
+    manualSelectedIndices.forEach((idx) => {
+      if (idx < recipients.length) valid.add(idx);
+    });
+    return valid;
+  }, [rangeInput, parsedRange.indices, manualSelectedIndices, recipients.length]);
+
+  // Helper untuk mengubah Set indeks kembali menjadi teks rentang rapi (misal "1, 3, 4")
+  const handleToggleExportIndex = (idx: number) => {
+    const next = new Set(selectedIndices);
+    if (next.has(idx)) next.delete(idx);
+    else next.add(idx);
+
+    setManualSelectedIndices(next);
+    const sortedNumbers = Array.from(next).sort((a, b) => a - b).map((i) => i + 1);
+    setRangeInput(sortedNumbers.join(", "));
+  };
+
+  const handleStartExport = async () => {
+    if (!template) return;
+
+    const targetItems = recipients
+      .filter((_, idx) => exportScope === "all" || selectedIndices.has(idx))
+      .map((rec) => ({
+        rowIndex: rec.rowIndex,
+        name: rec.values[activeNameKey] ?? "",
+      }));
+
+    if (targetItems.length === 0) return;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsExporting(true);
+    setExportProgress({ done: 0, total: targetItems.length });
+
+    try {
+      let result: { blob: Blob; fileName: string };
+
+      if (exportFormat === "pdf") {
+        const pdfRes = await runPdfZipExport(
+          {
+            templateKind: template.kind,
+            templateFile: template.file,
+            imageUrl: template.url,
+            items: targetItems,
+            xPercent,
+            yPercent,
+            fontSizeRatio,
+            fontId,
+            bold: supportsBold && isBold,
+          },
+          controller.signal,
+          (done, total) => setExportProgress({ done, total })
+        );
+        result = pdfRes;
+        if (pdfRes.adjustedCount > 0) {
+          alert(
+            `Selesai! ${pdfRes.adjustedCount} nama punya karakter/emoji yang tidak didukung font sehingga disesuaikan otomatis.`
+          );
+        }
+      } else {
+        result = await runImageZipExport(
+          {
+            imageUrl: template.url,
+            items: targetItems,
+            format: exportFormat,
+            xPercent,
+            yPercent,
+            fontSizeRatio,
+            fontId,
+            bold: supportsBold && isBold,
+          },
+          controller.signal,
+          (done, total) => setExportProgress({ done, total })
+        );
+      }
+
+      const url = URL.createObjectURL(result.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        // Dibatalkan pengguna -> tidak perlu menampilkan pesan error
+      } else {
+        alert(err instanceof Error ? err.message : "Terjadi kesalahan saat ekspor.");
+      }
+    } finally {
+      setIsExporting(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -354,7 +470,37 @@ export default function Home() {
                 </div>
               </div>
             )}
+            <ExportPanel
+              hasTemplate={Boolean(template)}
+              recipients={recipients.map((r) => ({
+                id: r.id,
+                name: r.values[activeNameKey] ?? "",
+              }))}
+              scope={exportScope}
+              onScopeChange={setExportScope}
+              rangeInput={rangeInput}
+              onRangeInputChange={(val) => setRangeInput(val)}
+              rangeError={exportScope === "partial" ? parsedRange.error : null}
+              selectedIndices={selectedIndices}
+              onToggleIndex={handleToggleExportIndex}
+              onSelectAll={() => {
+                const all = new Set(recipients.map((_, i) => i));
+                setManualSelectedIndices(all);
+                setRangeInput(recipients.length > 0 ? `1-${recipients.length}` : "");
+              }}
+              onClearAll={() => {
+                setManualSelectedIndices(new Set());
+                setRangeInput("");
+              }}
+              format={exportFormat}
+              onFormatChange={setExportFormat}
+              isExporting={isExporting}
+              progress={exportProgress}
+              onStartExport={handleStartExport}
+              onCancelExport={() => abortControllerRef.current?.abort()}
+            />
           </div>
+
 
           {/* Kolom Kanan: Panggung Pratinjau Kanvas */}
           <div className="bg-stage rounded-2xl p-6 min-h-[460px] flex flex-col items-center justify-center border border-line-soft sticky top-20 gap-5">

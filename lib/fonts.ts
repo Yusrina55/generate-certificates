@@ -44,6 +44,12 @@ export function getCanvasFontFamily(fontId: string, bold: boolean): string {
   return `cert-${font.id}-${useBold ? "bold" : "regular"}`;
 }
 
+export function getFontFileUrl(fontId: string, bold: boolean): string {
+  const font = FONT_CATALOG.find((f) => f.id === fontId) ?? FONT_CATALOG[0];
+  const useBold = bold && Boolean(font.boldUrl);
+  return useBold && font.boldUrl ? font.boldUrl : font.regularUrl;
+}
+
 // Memuat file .ttf ke memori browser & menunggu sampai siap dipakai Canvas
 export async function ensureFontLoaded(
   fontId: string,

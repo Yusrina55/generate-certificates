@@ -43,3 +43,58 @@ export function parseManualNames(text: string): {
 
   return { recipients, skippedEmptyCount };
 }
+
+// Mengubah input seperti "1", "1-5", atau "1-3, 8" menjadi kumpulan indeks (dimulai dari 0)
+export function parsePageRange(
+  input: string,
+  totalCount: number
+): { indices: Set<number>; error: string | null } {
+  const indices = new Set<number>();
+  const trimmed = input.trim();
+
+  if (!trimmed || totalCount === 0) {
+    return { indices, error: null };
+  }
+
+  const parts = trimmed.split(",");
+
+  for (const rawPart of parts) {
+    const part = rawPart.trim();
+    if (!part) continue;
+
+    // Cek apakah formatnya rentang (contoh: "1-5") atau angka tunggal (contoh: "3")
+    if (part.includes("-")) {
+      const [startStr, endStr, ...extra] = part.split("-");
+      const start = Number(startStr.trim());
+      const end = Number(endStr.trim());
+
+      if (
+        extra.length > 0 ||
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 1 ||
+        end < 1
+      ) {
+        return { indices: new Set(), error: `Rentang tidak dikenali: "${part}"` };
+      }
+
+      // Jika user menulis terbalik seperti "5-2", balik otomatis menjadi "2-5"
+      const min = Math.min(start, end);
+      const max = Math.min(Math.max(start, end), totalCount);
+
+      for (let page = min; page <= max; page++) {
+        indices.add(page - 1); // Simpan sebagai indeks 0-based
+      }
+    } else {
+      const page = Number(part);
+      if (!Number.isInteger(page) || page < 1) {
+        return { indices: new Set(), error: `Nomor tidak dikenali: "${part}"` };
+      }
+      if (page <= totalCount) {
+        indices.add(page - 1);
+      }
+    }
+  }
+
+  return { indices, error: null };
+}
