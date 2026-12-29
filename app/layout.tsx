@@ -8,8 +8,22 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Certify - Buat Sertifikat Massal dari Excel",
-  description: "Unggah desain sertifikat, masukkan nama dari Excel, unduh satu ZIP. Cepat, privat, dan gratis tanpa login.",
+  title: "Certify - Buat Sertifikat Massal dari Excel Gratis",
+  description:
+    "Unggah desain sertifikat, masukkan daftar nama atau Excel, lalu unduh semua hasil PDF/PNG dalam satu ZIP. Tanpa akun & 100% diproses di browser.",
+  openGraph: {
+    title: "Certify - Buat Sertifikat Massal dari Excel Gratis",
+    description:
+      "Unggah desain sertifikat, masukkan nama dari Excel, unduh satu ZIP. Tanpa akun & 100% privat di browser.",
+    type: "website",
+    locale: "id_ID",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Certify - Buat Sertifikat Massal dari Excel Gratis",
+    description:
+      "Buat puluhan hingga ratusan sertifikat otomatis dari Excel langsung di browser.",
+  },
 };
 
 export default function RootLayout({
