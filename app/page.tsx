@@ -6,7 +6,7 @@ import TemplateDropzone from "@/components/TemplateDropzone";
 import CertificateCanvas from "@/components/CertificateCanvas";
 import RecipientsPanel from "@/components/RecipientsPanel";
 import { loadTemplateFile, type LoadedTemplate } from "@/lib/templateLoader";
-import { RefreshCw, FileImage, Type, ChevronLeft, ChevronRight, TriangleAlert, Quote } from "lucide-react";
+import { RefreshCw, FileImage, Type, ChevronLeft, ChevronRight, TriangleAlert, Lock } from "lucide-react";
 import ExcelImporter from "@/components/ExcelImporter";
 import {
   readExcelFile,
@@ -17,6 +17,7 @@ import ExportPanel from "@/components/ExportPanel";
 import { parseManualNames, parsePageRange } from "@/lib/recipients";
 import { runImageZipExport } from "@/lib/exportZip";
 import { runPdfZipExport } from "@/lib/exportPdf";
+import ExportSuccessDialog, {type ExportSuccessInfo,} from "@/components/ExportSuccessDialog"; 
 
 
 export default function Home() {
@@ -30,6 +31,7 @@ export default function Home() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState({ done: 0, total: 0 });
   const abortControllerRef = useRef<AbortController | null>(null);
+  const [exportSuccess, setExportSuccess] = useState<ExportSuccessInfo | null>(null);
 
   // State Langkah (2): Penerima
   const [recipientMode, setRecipientMode] = useState<"manual" | "excel">("manual");
@@ -183,16 +185,23 @@ export default function Home() {
 
     if (targetItems.length === 0) return;
 
+    // 1. Jika sebelumnya ada pop-up sisa ekspor lama, bersihkan memori URL-nya dulu
+    if (exportSuccess) {
+      URL.revokeObjectURL(exportSuccess.downloadUrl);
+      setExportSuccess(null);
+    }
+
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setIsExporting(true);
     setExportProgress({ done: 0, total: targetItems.length });
 
     try {
-      let result: { blob: Blob; fileName: string };
+      // 2. adjustedCount dibuat opsional (?) karena hanya PDF yang punya
+      let result: { blob: Blob; fileName: string; adjustedCount?: number };
 
       if (exportFormat === "pdf") {
-        const pdfRes = await runPdfZipExport(
+        result = await runPdfZipExport(
           {
             templateKind: template.kind,
             templateFile: template.file,
@@ -207,12 +216,6 @@ export default function Home() {
           controller.signal,
           (done, total) => setExportProgress({ done, total })
         );
-        result = pdfRes;
-        if (pdfRes.adjustedCount > 0) {
-          alert(
-            `Selesai! ${pdfRes.adjustedCount} nama punya karakter/emoji yang tidak didukung font sehingga disesuaikan otomatis.`
-          );
-        }
       } else {
         result = await runImageZipExport(
           {
@@ -230,12 +233,21 @@ export default function Home() {
         );
       }
 
+      // 3. Picu unduhan ZIP
       const url = URL.createObjectURL(result.blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = result.fileName;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+
+      // 4. Tampilkan pop-up berhasil (simpan url agar tombol "Unduh lagi" bisa memakainya)
+      setExportSuccess({
+        count: targetItems.length,
+        format: exportFormat,
+        fileName: result.fileName,
+        adjustedCount: result.adjustedCount ?? 0,
+        downloadUrl: url,
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         // Dibatalkan pengguna -> tidak perlu menampilkan pesan error
@@ -248,22 +260,36 @@ export default function Home() {
     }
   };
 
+  const handleDownloadAgain = () => {
+    if (!exportSuccess) return;
+    const a = document.createElement("a");
+    a.href = exportSuccess.downloadUrl;
+    a.download = exportSuccess.fileName;
+    a.click();
+  };
+
+  const handleCloseSuccessDialog = () => {
+    if (exportSuccess) {
+      URL.revokeObjectURL(exportSuccess.downloadUrl);
+      setExportSuccess(null);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-bg">
       {/* Header */}
       <header className="sticky top-0 z-50 h-14 border-b border-line-soft bg-surface/80 backdrop-blur-md px-6 flex items-center justify-between">
         <span className="font-bold text-lg text-ink">Certify</span>
-        <span className="text-sm text-ink-2">Panduan</span>
       </header>
 
       {/* Konten Utama */}
       <div className="max-w-7xl mx-auto px-6 py-8">
         <div className="mb-6">
           <h1 className="text-3xl font-bold tracking-tight text-ink">
-            Buat sertifikat massal dari daftar nama
+            Generate Sertifikat dari Template & Excel
           </h1>
           <p className="text-ink-2 mt-1">
-            Unggah desain sertifikat, masukkan nama, unduh satu ZIP. Tanpa akun & 100% privat.
+            Unggah template sertifikat, masukkan daftar nama atau Excel, lalu unduh semua hasil dalam satu ZIP. Tanpa akun & 100% privat.
           </p>
         </div>
 
@@ -573,9 +599,103 @@ export default function Home() {
                 </div>
               </>
             )}
-          </div>
         </div>
       </div>
+    </div>
+
+    <div className=" px-16 mt-16 py-12 border-t border-line-soft space-y-12">
+      {/* 1. Bagian Panduan */}
+      <section id="panduan" className="scroll-mt-20 space-y-6">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-ink">
+            Cara membuat sertifikat massal
+          </h2>
+          <p className="text-sm text-ink-2 mt-1">
+            Cukup empat langkah singkat tanpa perlu membuat akun atau menginstal aplikasi.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <article className="bg-surface rounded-2xl border border-line-soft p-5 space-y-2">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold">
+              1
+            </span>
+            <h3 className="font-semibold text-base text-ink">
+              Siapkan & unggah desain
+            </h3>
+            <p className="text-sm text-ink-2 leading-relaxed">
+              Gunakan desain sertifikat berformat PNG, JPG, WebP, atau PDF 1 halaman dengan area nama yang sudah dikosongkan.
+            </p>
+          </article>
+
+          <article className="bg-surface rounded-2xl border border-line-soft p-5 space-y-2">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold">
+              2
+            </span>
+            <h3 className="font-semibold text-base text-ink">
+              Masukkan daftar nama
+            </h3>
+            <p className="text-sm text-ink-2 leading-relaxed">
+              Ketik nama secara manual per baris, atau unggah file Excel (.xlsx, .xls, .csv) lalu pilih sheet dan kolom nama yang sesuai.
+            </p>
+          </article>
+
+          <article className="bg-surface rounded-2xl border border-line-soft p-5 space-y-2">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold">
+              3
+            </span>
+            <h3 className="font-semibold text-base text-ink">
+              Atur posisi & gaya huruf
+            </h3>
+            <p className="text-sm text-ink-2 leading-relaxed">
+              Geser posisi X dan Y, atur ukuran serta jenis font, lalu periksa hasilnya pada beberapa nama termasuk nama terpanjang.
+            </p>
+          </article>
+
+          <article className="bg-surface rounded-2xl border border-line-soft p-5 space-y-2">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold">
+              4
+            </span>
+            <h3 className="font-semibold text-base text-ink">
+              Pilih halaman & unduh ZIP
+            </h3>
+            <p className="text-sm text-ink-2 leading-relaxed">
+              Pilih semua penerima atau rentang halaman tertentu, lalu unduh hasilnya dalam satu file ZIP berformat PDF vektor, PNG, atau JPG.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      {/* 2. Bagian Privasi Singkat */}
+      <section
+        id="privasi"
+        className="scroll-mt-20 bg-surface rounded-2xl border border-line-soft p-6 flex items-start gap-4"
+      >
+        <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <Lock className="w-5 h-5" />
+        </div>
+        <div className="space-y-1 max-w-2xl">
+          <h2 className="font-semibold text-lg text-ink">
+            Privasi terjaga: filemu tidak pernah tersimpan di server kami
+          </h2>
+          <p className="text-sm text-ink-2 leading-relaxed">
+            Seluruh proses pembacaan desain sertifikat, daftar nama Excel, hingga pembuatan file PDF atau gambar dilakukan 100% di browser perangkatmu sendiri. Tidak ada dokumen atau data peserta yang diunggah, dikirim, maupun disimpan di server mana pun.
+          </p>
+        </div>
+      </section>
+
+      {/* Footer Sederhana */}
+      <footer className="pt-4 border-t border-line-soft flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-2">
+        <span>Certify — Generator sertifikat massal di browser.</span>
+        <span>Semua pemrosesan berjalan secara lokal di perangkatmu.</span>
+      </footer>
+    </div>
+
+      <ExportSuccessDialog
+        info={exportSuccess}
+        onDownloadAgain={handleDownloadAgain}
+        onClose={handleCloseSuccessDialog}
+      />
     </main>
   );
 }

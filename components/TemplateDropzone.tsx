@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef } from "react";
-import { ImageUp, Lock } from "lucide-react";
+import { ImageUp } from "lucide-react";
 
 
 interface TemplateDropzoneProps {
@@ -11,7 +11,6 @@ interface TemplateDropzoneProps {
 
 export default function TemplateDropzone({
   onFileSelect,
-  onSampleClick,
 }: TemplateDropzoneProps) {
   // Referensi ke elemen <input type="file"> tersembunyi
   const fileInputRef = useRef<HTMLInputElement>(null);
