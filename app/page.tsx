@@ -277,15 +277,31 @@ export default function Home() {
 
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
     useEffect(() => {
-      fetch("https://api.counterapi.dev/v1/certify-app/visits/up")
+      const countedKey = "certify_visit_counted";
+      const valueKey = "certify_visit_count";
+
+      // Kalau di tab/sesi ini sudah pernah dihitung, langsung pakai angka terakhirnya (tidak hit API lagi)
+      if (sessionStorage.getItem(countedKey) === "1") {
+        const saved = sessionStorage.getItem(valueKey);
+        if (saved) setVisitorCount(Number(saved));
+        return;
+      }
+
+      // Kunci dulu SEBELUM fetch jalan biar putaran kedua Strict Mode langsung berhenti
+      sessionStorage.setItem(countedKey, "1");
+
+      fetch("https://abacus.jasoncameron.dev/hit/certify-app/visits")
         .then((res) => res.json())
         .then((data) => {
-          if (typeof data?.count === "number") {
-            setVisitorCount(data.count);
+          if (typeof data?.value === "number") {
+            setVisitorCount(data.value);
+            sessionStorage.setItem(valueKey, String(data.value));
           }
         })
-        .catch(() => {
-          // Kalau API sedang lambat/error, biarkan kosong tanpa merusak web
+        .catch((err) => {
+          console.error("Gagal memuat counter:", err);
+          // Kalau gagal (misal offline), buka lagi kuncinya biar bisa coba ulang nanti
+          sessionStorage.removeItem(countedKey);
         });
     }, []);
 
