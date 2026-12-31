@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect} from "react";
 import { FONT_CATALOG } from "@/lib/fonts";
 import TemplateDropzone from "@/components/TemplateDropzone";
 import CertificateCanvas from "@/components/CertificateCanvas";
@@ -274,6 +274,21 @@ export default function Home() {
       setExportSuccess(null);
     }
   };
+
+  const [visitorCount, setVisitorCount] = useState<number | null>(null);
+    useEffect(() => {
+      fetch("https://api.counterapi.dev/v1/certify-app/visits/up")
+        .then((res) => res.json())
+        .then((data) => {
+          if (typeof data?.count === "number") {
+            setVisitorCount(data.count);
+          }
+        })
+        .catch(() => {
+          // Kalau API sedang lambat/error, biarkan kosong tanpa merusak web
+        });
+    }, []);
+
 
   return (
     <main className="min-h-screen bg-bg">
@@ -687,7 +702,14 @@ export default function Home() {
       {/* Footer Sederhana */}
       <footer className="pt-4 border-t border-line-soft flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-2">
         <span>Certify — Generator sertifikat massal di browser.</span>
-        <span>Semua pemrosesan berjalan secara lokal di perangkatmu.</span>
+        <div className="flex items-center gap-3">
+          {visitorCount !== null && (
+            <span className="tabular-nums font-medium text-ink">
+              {visitorCount.toLocaleString("id-ID")} kunjungan
+            </span>
+          )}
+          <span>Semua pemrosesan berjalan secara lokal di perangkatmu.</span>
+        </div>
       </footer>
     </div>
 
