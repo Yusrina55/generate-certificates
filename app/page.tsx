@@ -278,30 +278,34 @@ export default function Home() {
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
     useEffect(() => {
       const countedKey = "certify_visit_counted";
-      const valueKey = "certify_visit_count";
+      const namespace = "certify-yusrina-app";
+      const key = "visits";
 
-      // Kalau di tab/sesi ini sudah pernah dihitung, langsung pakai angka terakhirnya (tidak hit API lagi)
-      if (sessionStorage.getItem(countedKey) === "1") {
-        const saved = sessionStorage.getItem(valueKey);
-        if (saved) setVisitorCount(Number(saved));
-        return;
+      const alreadyCounted = sessionStorage.getItem(countedKey) === "1";
+
+      // Jika tab ini sudah pernah dihitung -> pakai /get (hanya baca, tidak nambah +1)
+      // Jika tab baru -> pakai /hit (nambah +1 sekaligus ambil angka terbaru)
+      const endpoint = alreadyCounted
+        ? `https://abacus.jasoncameron.dev/get/${namespace}/${key}`
+        : `https://abacus.jasoncameron.dev/hit/${namespace}/${key}`;
+
+      if (!alreadyCounted) {
+        sessionStorage.setItem(countedKey, "1");
       }
 
-      // Kunci dulu SEBELUM fetch jalan biar putaran kedua Strict Mode langsung berhenti
-      sessionStorage.setItem(countedKey, "1");
-
-      fetch("https://abacus.jasoncameron.dev/hit/certify-app/visits")
+      fetch(endpoint)
         .then((res) => res.json())
         .then((data) => {
           if (typeof data?.value === "number") {
             setVisitorCount(data.value);
-            sessionStorage.setItem(valueKey, String(data.value));
           }
         })
         .catch((err) => {
           console.error("Gagal memuat counter:", err);
-          // Kalau gagal (misal offline), buka lagi kuncinya biar bisa coba ulang nanti
-          sessionStorage.removeItem(countedKey);
+          // Kalau request /hit gagal, buka lagi kuncinya supaya bisa dicoba ulang
+          if (!alreadyCounted) {
+            sessionStorage.removeItem(countedKey);
+          }
         });
     }, []);
 
