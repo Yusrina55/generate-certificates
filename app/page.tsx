@@ -18,7 +18,87 @@ import { parseManualNames, parsePageRange } from "@/lib/recipients";
 import { runImageZipExport } from "@/lib/exportZip";
 import { runPdfZipExport } from "@/lib/exportPdf";
 import ExportSuccessDialog, {type ExportSuccessInfo,} from "@/components/ExportSuccessDialog"; 
+import { HexColorPicker } from "react-colorful";
 
+type ColorPickerPopoverProps = {
+  value: string;
+  onChange: (hex: string) => void;
+};
+
+export function ColorPickerPopover({ value, onChange }: ColorPickerPopoverProps) {
+  const [open, setOpen] = useState(false);
+  const [draftHex, setDraftHex] = useState(value);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setDraftHex(value);
+  }, [value]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const applyHex = (raw: string) => {
+    const normalized = raw.startsWith("#") ? raw : `#${raw}`;
+    setDraftHex(normalized);
+    if (/^#[0-9A-Fa-f]{6}$/.test(normalized)) {
+      onChange(normalized.toUpperCase());
+    }
+  };
+
+  return (
+    <div ref={wrapperRef} className="relative inline-block">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:border-slate-400"
+      >
+        <span
+          className="h-5 w-5 rounded border border-slate-300"
+          style={{ backgroundColor: value }}
+        />
+        <span className="font-mono uppercase text-slate-700">{value}</span>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 z-50 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+          <HexColorPicker
+            color={value}
+            onChange={(hex) => {
+              const upper = hex.toUpperCase();
+              setDraftHex(upper);
+              onChange(upper);
+            }}
+            className="!w-full"
+          />
+
+          <div className="mt-3 flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">HEX</span>
+            <input
+              type="text"
+              value={draftHex}
+              onChange={(e) => applyHex(e.target.value)}
+              onBlur={() => {
+                if (!/^#[0-9A-Fa-f]{6}$/.test(draftHex)) {
+                  setDraftHex(value);
+                }
+              }}
+              placeholder="#111827"
+              maxLength={7}
+              className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs uppercase focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Home() {
   const [template, setTemplate] = useState<LoadedTemplate | null>(null);
@@ -32,6 +112,7 @@ export default function Home() {
   const [exportProgress, setExportProgress] = useState({ done: 0, total: 0 });
   const abortControllerRef = useRef<AbortController | null>(null);
   const [exportSuccess, setExportSuccess] = useState<ExportSuccessInfo | null>(null);
+  const [textColor, setTextColor] = useState("#111827");
 
   // State Langkah (2): Penerima
   const [recipientMode, setRecipientMode] = useState<"manual" | "excel">("manual");
@@ -212,6 +293,7 @@ export default function Home() {
             fontSizeRatio,
             fontId,
             bold: supportsBold && isBold,
+            color: textColor,
           },
           controller.signal,
           (done, total) => setExportProgress({ done, total })
@@ -227,6 +309,7 @@ export default function Home() {
             fontSizeRatio,
             fontId,
             bold: supportsBold && isBold,
+            color: textColor,
           },
           controller.signal,
           (done, total) => setExportProgress({ done, total })
@@ -529,6 +612,14 @@ export default function Home() {
                     className="w-full accent-blue-600 cursor-pointer"
                   />
                 </div>
+
+                {/* Warna Teks */}
+                <div>
+                  <label className="block text-xs font-semibold text-ink-2 mb-1.5">
+                    Warna Teks
+                  </label>
+                  <ColorPickerPopover value={textColor} onChange={setTextColor} />
+                </div>
               </div>
             )}
             <ExportPanel
@@ -581,6 +672,7 @@ export default function Home() {
                   fontSizeRatio={fontSizeRatio}
                   fontId={fontId}
                   bold={supportsBold && isBold}
+                  color={textColor}
                 />
 
                 {/* Bilah Navigasi Penerima di Bawah Kertas */}
